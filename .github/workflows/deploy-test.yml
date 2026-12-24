@@ -39,8 +39,10 @@ jobs:
           # No dependency cache in a job holding credentials.
           package-manager-cache: false
 
+      # No install scripts in a job that can request AWS credentials; nothing
+      # this job runs needs one.
       - name: Install dependencies
-        run: npm ci
+        run: npm ci --ignore-scripts
 
       # The stack imports this package from dist/, as a consumer would.
       - name: Build

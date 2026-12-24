@@ -46,9 +46,9 @@ Workflows that deploy assume `github-actions-composure-labs-stream-dlq` through 
 
 ## Releasing
 
-Maintainers run the **Release** workflow by hand with the version to publish. It sets the version, runs `verify`, and publishes to npm through trusted publishing (OIDC), with provenance. It then publishes the GitHub Release, which creates the `v<version>` tag. The version lives in the tag and on npm; `package.json` on `main` stays at `0.0.0`. Until 1.0, releases are plain `0.x` versions on `latest`, and a minor release may break the API. A prerelease version, such as `1.0.0-rc.1`, would go under the `next` dist-tag instead.
+Maintainers run the **Release** workflow by hand with the version to publish. Its `build` job sets the version, runs `verify` and packs the package. Its `publish` job then waits for approval and publishes that tarball to npm through trusted publishing (OIDC), with provenance. It also publishes the GitHub Release, which creates the `v<version>` tag. The version lives in the tag and on npm; `package.json` on `main` stays at `0.0.0`. Until 1.0, releases are plain `0.x` versions on `latest`, and a minor release may break the API. A prerelease version, such as `1.0.0-rc.1`, would go under the `next` dist-tag instead.
 
-Nothing approves a run after it starts, so the gate is who can run it: the `npm` environment deploys only from protected branches, and the package's trusted publisher on npmjs.com (GitHub, this repository, `release.yml`, environment `npm`) must allow `npm publish`.
+The gate is the `npm` environment, which deploys only from `main` and needs a reviewer's approval. The package's trusted publisher on npmjs.com (GitHub, this repository, `release.yml`, environment `npm`) must allow `npm publish`.
 
 If npm publishes and the GitHub Release step fails, don't run the workflow again: the version is already on npm. Create the release by hand, with the commit the run built: `gh release create v<version> --target <sha> --title v<version> --generate-notes`.
 

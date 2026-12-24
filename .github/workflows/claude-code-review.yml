@@ -12,8 +12,9 @@ on:
 
 jobs:
   claude-review:
-    # Only review PRs from owners, maintainers and regular contributors.
-    if: contains(fromJSON('["OWNER","MEMBER","COLLABORATOR","CONTRIBUTOR"]'), github.event.pull_request.author_association)
+    # Only review PRs from owners and maintainers. Not CONTRIBUTOR: that is
+    # anyone with a merged PR, and Dependabot, whose runs get no secrets.
+    if: contains(fromJSON('["OWNER","MEMBER","COLLABORATOR"]'), github.event.pull_request.author_association)
 
     runs-on: ubuntu-latest
     permissions:

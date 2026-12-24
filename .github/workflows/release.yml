@@ -7,9 +7,12 @@ name: Release
 # renaming either breaks publishing.
 #
 # Running it is the release: it publishes to npm, then publishes the GitHub
-# Release, which creates the tag. The gate is who can run it: the `npm`
-# environment deploys only from protected branches, and the trusted publisher
-# on npmjs.com must allow `npm publish`. See CONTRIBUTING.md#releasing.
+# Release, which creates the tag. The gate is the `npm` environment, which
+# deploys only from `main` and waits for a reviewer's approval; the trusted
+# publisher on npmjs.com must allow `npm publish`. See CONTRIBUTING.md#releasing.
+#
+# Two jobs, so the dependencies `build` installs and runs never share a job
+# with publish credentials: `publish` only handles the packed tarball.
 
 on:
   workflow_dispatch:
@@ -27,14 +30,10 @@ concurrency:
   cancel-in-progress: false
 
 jobs:
-  publish:
-    name: Publish
+  build:
+    name: Build
     runs-on: ubuntu-latest
     timeout-minutes: 15
-    environment: npm
-    permissions:
-      contents: write # Create the GitHub Release
-      id-token: write # npm trusted publishing (OIDC) and provenance
     steps:
       - name: Checkout
         uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
@@ -45,7 +44,7 @@ jobs:
         uses: actions/setup-node@949feb2413d6458794dcd2491c4babbbce0c15c1 # v7.1.0
         with:
           node-version: 24
-          # No dependency cache in a job holding publish credentials.
+          # No dependency cache in a job whose output is published.
           package-manager-cache: false
 
       # `npm version` rejects non-semver itself, but accepts a leading `v`,
@@ -76,6 +75,43 @@ jobs:
       - name: Verify
         run: npm run verify
 
+      - name: Pack
+        run: |
+          mkdir -p dist-pack
+          npm pack --ignore-scripts --pack-destination dist-pack
+
+      # Kept long enough for the approval to wait a few days.
+      - name: Upload package
+        uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        with:
+          name: package
+          path: dist-pack/*.tgz
+          if-no-files-found: error
+          retention-days: 7
+
+  publish:
+    name: Publish
+    needs: build
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    environment: npm
+    permissions:
+      contents: write # Create the GitHub Release
+      id-token: write # npm trusted publishing (OIDC) and provenance
+    steps:
+      - name: Setup Node.js
+        uses: actions/setup-node@949feb2413d6458794dcd2491c4babbbce0c15c1 # v7.1.0
+        with:
+          node-version: 24
+          # No dependency cache in a job holding publish credentials.
+          package-manager-cache: false
+
+      - name: Download package
+        uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333 # v8.0.2
+        with:
+          name: package
+          path: dist-pack
+
       # Trusted publishing (OIDC) needs npm >= 11.5.1, newer than some Node
       # 24 releases bundle. Provenance is added automatically. npm refuses a
       # prerelease without a tag, so one goes to `next`, not `latest`.
@@ -85,11 +121,12 @@ jobs:
         run: |
           tag=latest
           if [[ "$VERSION" == *-* ]]; then tag=next; fi
-          npx -y npm@^11.5.1 publish --tag "$tag"
+          npx -y npm@^11.5.1 publish ./dist-pack/*.tgz --ignore-scripts --tag "$tag"
 
       # After npm, so a failed publish leaves no tag behind.
       - name: Publish GitHub Release
         env:
           VERSION: ${{ inputs.version }}
           GH_TOKEN: ${{ github.token }}
+          GH_REPO: ${{ github.repository }} # No checkout to infer it from
         run: gh release create "v$VERSION" --target "$GITHUB_SHA" --title "v$VERSION" --generate-notes
