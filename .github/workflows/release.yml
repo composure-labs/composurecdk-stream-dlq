@@ -78,7 +78,7 @@ jobs:
       - name: Pack
         run: |
           mkdir -p dist-pack
-          npm pack --ignore-scripts --pack-destination dist-pack
+          npm pack --pack-destination dist-pack
 
       # Kept long enough for the approval to wait a few days.
       - name: Upload package
@@ -114,14 +114,15 @@ jobs:
 
       # Trusted publishing (OIDC) needs npm >= 11.5.1, newer than some Node
       # 24 releases bundle. Provenance is added automatically. npm refuses a
-      # prerelease without a tag, so one goes to `next`, not `latest`.
+      # prerelease without a tag, so one goes to `next`, not `latest`. The file
+      # name carries the version, so a tarball of any other version fails here.
       - name: Publish to npm
         env:
           VERSION: ${{ inputs.version }}
         run: |
           tag=latest
           if [[ "$VERSION" == *-* ]]; then tag=next; fi
-          npx -y npm@^11.5.1 publish ./dist-pack/*.tgz --ignore-scripts --tag "$tag"
+          npx -y npm@^11.5.1 publish "./dist-pack/composure-labs-composurecdk-stream-dlq-$VERSION.tgz" --ignore-scripts --tag "$tag"
 
       # After npm, so a failed publish leaves no tag behind.
       - name: Publish GitHub Release
