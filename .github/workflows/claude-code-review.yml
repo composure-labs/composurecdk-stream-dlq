@@ -12,9 +12,12 @@ on:
 
 jobs:
   claude-review:
-    # Only review PRs from owners and maintainers. Not CONTRIBUTOR: that is
-    # anyone with a merged PR, and Dependabot, whose runs get no secrets.
-    if: contains(fromJSON('["OWNER","MEMBER","COLLABORATOR"]'), github.event.pull_request.author_association)
+    # Only review PRs from a branch in this repository, which takes write access
+    # to push. Not author_association: it isn't MEMBER here for a member whose
+    # organization membership is private. Dependabot's runs get no secrets.
+    if: |
+      github.event.pull_request.head.repo.full_name == github.repository &&
+      github.event.pull_request.user.login != 'dependabot[bot]'
 
     runs-on: ubuntu-latest
     permissions:
