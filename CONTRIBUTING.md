@@ -44,6 +44,10 @@ Auto-fix with `npm run format` and `npx eslint . --fix`. If you change `.github/
 
 Workflows that deploy assume `github-actions-composure-labs-stream-dlq` through the `sandbox` environment. Every stack is named `ComposureLabs-StreamDlq-*`, and the role's permissions are scoped to that prefix (see [`.github/cloudformation/github-oidc-role.yml`](.github/cloudformation/github-oidc-role.yml)), so CI can't deploy or inspect a stack outside it. A change to that template must be redeployed by hand before the workflow that needs it runs.
 
+## Claude
+
+Maintainers can comment `@claude` on an issue or a pull request, for example `@claude review pr`. It can read the code and reply, but not push. Inline review comments don't trigger it. Its token is in the `claude` environment, which must be limited to `main` in the repository's settings, like `npm` below.
+
 ## Releasing
 
 Maintainers run the **Release** workflow by hand with the version to publish. Its `build` job sets the version, runs `verify` and packs the package. Its `publish` job then waits for approval and publishes that tarball to npm through trusted publishing (OIDC), with provenance. It also publishes the GitHub Release, which creates the `v<version>` tag. The version lives in the tag and on npm; `package.json` on `main` stays at `0.0.0`. Until 1.0, releases are plain `0.x` versions on `latest`, and a minor release may break the API. A prerelease version, such as `1.0.0-rc.1`, would go under the `next` dist-tag instead.
