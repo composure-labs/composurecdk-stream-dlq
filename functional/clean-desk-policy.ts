@@ -23,7 +23,7 @@ import {
   AwsCustomResourcePolicy,
   PhysicalResourceId,
 } from "aws-cdk-lib/custom-resources";
-import type { IConstruct } from "constructs";
+import { Construct, type IConstruct } from "constructs";
 
 /** Destroys log groups with the stack. */
 class LogGroupRemovalPolicyInjector implements IPropertyInjector {
@@ -87,11 +87,9 @@ class KeyRemovalPolicyInjector implements IPropertyInjector {
 const DISABLE_LOGGING_CR_ID = "CleanDeskDisableLogging";
 
 /** Recognises an S3 bucket L2 by its L1's resource type, not `instanceof` (ADR-0007, ADR-0011). */
-function asBucket(node: IConstruct): Bucket | undefined {
+function isBucket(node: IConstruct): node is Bucket {
   const l1 = node.node.defaultChild;
-  if (!CfnResource.isCfnResource(l1)) return undefined;
-  if (l1.cfnResourceType !== CfnBucket.CFN_RESOURCE_TYPE_NAME) return undefined;
-  return node as Bucket;
+  return CfnResource.isCfnResource(l1) && l1.cfnResourceType === CfnBucket.CFN_RESOURCE_TYPE_NAME;
 }
 
 /**
@@ -101,9 +99,8 @@ function asBucket(node: IConstruct): Bucket | undefined {
  * failure bucket logs to its own logs bucket, so this applies.
  */
 class DisableSourceLoggingOnDeleteAspect implements IAspect {
-  visit(node: IConstruct): void {
-    const bucket = asBucket(node);
-    if (!bucket) return;
+  visit(bucket: IConstruct): void {
+    if (!isBucket(bucket)) return;
 
     const cfn = bucket.node.defaultChild as CfnBucket;
     if (cfn.cfnOptions.deletionPolicy !== CfnDeletionPolicy.DELETE) return;
@@ -136,14 +133,14 @@ class DisableSourceLoggingOnDeleteAspect implements IAspect {
 function resolveLogsBucketInStack(source: Bucket, destinationBucketName: unknown): boolean {
   const stack = Stack.of(source);
   const destination = JSON.stringify(stack.resolve(destinationBucketName));
-  return stack.node.findAll().some((candidate) => {
-    const bucket = asBucket(candidate);
-    return (
-      bucket !== undefined &&
-      bucket !== source &&
-      JSON.stringify(stack.resolve(bucket.bucketName)) === destination
+  return stack.node
+    .findAll()
+    .some(
+      (candidate) =>
+        isBucket(candidate) &&
+        candidate !== source &&
+        JSON.stringify(stack.resolve(candidate.bucketName)) === destination,
     );
-  });
 }
 
 const FUNCTION_LOG_GROUP_ID = "CleanDeskLogGroup";
@@ -162,8 +159,10 @@ class FunctionLogGroupAspect implements IAspect {
       CfnFunction.LoggingConfigProperty | undefined;
     if (existing?.logGroup) return;
 
-    const scope = node.node.scope;
-    if (!scope || scope.node.tryFindChild(FUNCTION_LOG_GROUP_ID)) return;
+    // `unknown`, so that isConstruct narrows it: IConstruct has the same shape
+    // as Construct, and TypeScript would keep the interface.
+    const scope: unknown = node.node.scope;
+    if (!Construct.isConstruct(scope) || scope.node.tryFindChild(FUNCTION_LOG_GROUP_ID)) return;
 
     const logGroup = new LogGroup(scope, FUNCTION_LOG_GROUP_ID, {
       retention: RetentionDays.ONE_WEEK,
